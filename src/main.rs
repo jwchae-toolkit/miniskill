@@ -10,12 +10,12 @@ use std::process::exit;
 
 const DOCS_DIR: &str = env!("CARGO_MANIFEST_DIR");
 const NAME_WEIGHT: usize = 10;
-const USAGE: &str = "usage: tk-sskills query <term>...
+const USAGE: &str = "usage: tk sskills query <term>...
   prints matching skill documents, best first: <score> <path> <matched terms>
   a document matches if any term occurs in its file name or body (case-insensitive)";
 
 fn fail(msg: &str) -> ! {
-    eprintln!("tk-sskills: {msg}");
+    eprintln!("tk sskills: {msg}");
     exit(2);
 }
 
