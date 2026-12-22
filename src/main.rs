@@ -1,40 +1,27 @@
 //! Recommend skill documents for a task.
-//! `query <term>...`: rank the .md files at the repo root by case-insensitive
-//! matches of any term. A match in the file name counts NAME_WEIGHT, each
-//! occurrence in the body counts 1. Documents are read at run time from the
-//! repo this binary was built from, so edits need no rebuild.
+//! `query <term>...`: rank documents by case-insensitive matches of any term.
+//! A match in the name counts NAME_WEIGHT, each occurrence in the body counts 1.
+//! `show <name>`: print a document.
+//! Documents are docs/*.md, embedded at build time; reinstall after editing them.
 
-use std::fs;
-use std::path::{Path, PathBuf};
 use std::process::exit;
 
-const DOCS_DIR: &str = env!("CARGO_MANIFEST_DIR");
+include!(concat!(env!("OUT_DIR"), "/docs.rs"));
+
 const NAME_WEIGHT: usize = 10;
-const USAGE: &str = "usage: tk miniskill query <term>...
-  prints matching skill documents, best first: <score> <path> <matched terms>
-  a document matches if any term occurs in its file name or body (case-insensitive)";
+const USAGE: &str = "usage: tk miniskill <command>
+  query <term>...  print matching documents, best first: <score> <name> <matched terms>
+                   a document matches if any term occurs in its name or body (case-insensitive)
+  show <name>      print a document";
 
 fn fail(msg: &str) -> ! {
     eprintln!("tk miniskill: {msg}");
     exit(2);
 }
 
-fn docs() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(DOCS_DIR)
-        .unwrap_or_else(|e| fail(&format!("cannot read {DOCS_DIR}: {e}")))
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("md"))
-        .collect();
-    out.sort();
-    out
-}
-
 /// Score and matched terms of one document.
-fn score(path: &Path, terms: &[String]) -> (usize, Vec<String>) {
-    let name = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
-    let body = fs::read_to_string(path)
-        .unwrap_or_else(|e| fail(&format!("cannot read {}: {e}", path.display())))
-        .to_lowercase();
+fn score(name: &str, body: &str, terms: &[String]) -> (usize, Vec<String>) {
+    let (name, body) = (name.to_lowercase(), body.to_lowercase());
     let mut total = 0;
     let mut matched = Vec::new();
     for t in terms {
@@ -47,34 +34,40 @@ fn score(path: &Path, terms: &[String]) -> (usize, Vec<String>) {
     (total, matched)
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let terms: Vec<String> = match args.split_first() {
-        Some((cmd, rest)) if cmd == "query" && !rest.is_empty() => {
-            rest.iter().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect()
-        }
-        _ => {
-            eprintln!("{USAGE}");
-            exit(2);
-        }
-    };
+fn query(terms: &[&str]) {
+    let terms: Vec<String> = terms.iter().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect();
     if terms.is_empty() {
         fail("empty terms");
     }
-
-    let mut hits: Vec<(usize, PathBuf, Vec<String>)> = docs()
-        .into_iter()
-        .map(|p| {
-            let (s, m) = score(&p, &terms);
-            (s, p, m)
+    let mut hits: Vec<(usize, &str, Vec<String>)> = DOCS
+        .iter()
+        .map(|(name, body)| {
+            let (s, m) = score(name, body, &terms);
+            (s, *name, m)
         })
         .filter(|(s, _, _)| *s > 0)
         .collect();
     if hits.is_empty() {
         exit(1);
     }
-    hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    for (s, p, m) in hits {
-        println!("{s} {} {}", p.display(), m.join(","));
+    hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    for (s, name, m) in hits {
+        println!("{s} {name} {}", m.join(","));
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["query", terms @ ..] if !terms.is_empty() => query(terms),
+        ["show", name] => match DOCS.iter().find(|(n, _)| n == name) {
+            Some((_, body)) => print!("{body}"),
+            None => fail(&format!("no such document: {name}")),
+        },
+        _ => {
+            eprintln!("{USAGE}");
+            exit(2);
+        }
     }
 }
