@@ -11,7 +11,6 @@
     + do report the total size of temporary files after work
 - do run a tool without arguments for its usage
     + `tk crop`: crop a region of a PDF page to an image
-    + `tk syntax`: check syntax of ingested files
 
 ## 3. Format
 - do use frontmatter
@@ -60,7 +59,6 @@
 ## 6. Final check
 - do reflect to check guideline compliance after ingestion done
     + correct and repeat until there's no violations
-- do run `tk syntax markdown <file>` on each ingested file
 - don't ask details that don't affect usage of ingested files
     + do decide them consistently across files
 
